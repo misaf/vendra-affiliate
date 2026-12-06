@@ -8,6 +8,7 @@ use Filament\Support\Colors\Color;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasIcon;
 use Filament\Support\Contracts\HasLabel;
+use Filament\Support\Icons\Heroicon;
 
 enum CommissionStatusEnum: string implements HasColor, HasIcon, HasLabel
 {
@@ -30,29 +31,29 @@ enum CommissionStatusEnum: string implements HasColor, HasIcon, HasLabel
     public function getColor(): array
     {
         return match ($this) {
-            self::Pending  => Color::Yellow,
+            self::Pending => Color::Yellow,
             self::Approved => Color::Green,
-            self::Paid     => Color::Blue,
+            self::Paid => Color::Blue,
             self::Reversed => Color::Red,
         };
     }
 
-    public function getIcon(): string
+    public function getIcon(): Heroicon
     {
         return match ($this) {
-            self::Pending  => 'heroicon-o-clock',
-            self::Approved => 'heroicon-o-check-circle',
-            self::Paid     => 'heroicon-o-banknotes',
-            self::Reversed => 'heroicon-o-arrow-uturn-left',
+            self::Pending => Heroicon::OutlinedClock,
+            self::Approved => Heroicon::OutlinedCheckCircle,
+            self::Paid => Heroicon::OutlinedBanknotes,
+            self::Reversed => Heroicon::OutlinedArrowUturnLeft,
         };
     }
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::Pending  => __('vendra-affiliate::enums.commission_status_pending'),
+            self::Pending => __('vendra-affiliate::enums.commission_status_pending'),
             self::Approved => __('vendra-affiliate::enums.commission_status_approved'),
-            self::Paid     => __('vendra-affiliate::enums.commission_status_paid'),
+            self::Paid => __('vendra-affiliate::enums.commission_status_paid'),
             self::Reversed => __('vendra-affiliate::enums.commission_status_reversed'),
         };
     }

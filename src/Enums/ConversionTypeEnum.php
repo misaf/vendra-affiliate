@@ -8,7 +8,8 @@ use Filament\Support\Colors\Color;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasIcon;
 use Filament\Support\Contracts\HasLabel;
-use Illuminate\Support\Facades\Config;
+use Filament\Support\Icons\Heroicon;
+use Misaf\VendraAffiliate\Settings\AffiliateSettings;
 
 enum ConversionTypeEnum: string implements HasColor, HasIcon, HasLabel
 {
@@ -26,7 +27,7 @@ enum ConversionTypeEnum: string implements HasColor, HasIcon, HasLabel
 
     public function isEnabled(): bool
     {
-        return Config::boolean(sprintf('vendra-affiliate.conversions.%s.enabled', $this->value), false);
+        return resolve(AffiliateSettings::class)->earnsOn($this);
     }
 
     /**
@@ -35,26 +36,26 @@ enum ConversionTypeEnum: string implements HasColor, HasIcon, HasLabel
     public function getColor(): array
     {
         return match ($this) {
-            self::Deposit  => Color::Green,
-            self::Signup   => Color::Blue,
+            self::Deposit => Color::Green,
+            self::Signup => Color::Blue,
             self::Checkout => Color::Purple,
         };
     }
 
-    public function getIcon(): string
+    public function getIcon(): Heroicon
     {
         return match ($this) {
-            self::Deposit  => 'heroicon-o-currency-dollar',
-            self::Signup   => 'heroicon-o-user-plus',
-            self::Checkout => 'heroicon-o-shopping-cart',
+            self::Deposit => Heroicon::OutlinedCurrencyDollar,
+            self::Signup => Heroicon::OutlinedUserPlus,
+            self::Checkout => Heroicon::OutlinedShoppingCart,
         };
     }
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::Deposit  => __('vendra-affiliate::enums.conversion_type_deposit'),
-            self::Signup   => __('vendra-affiliate::enums.conversion_type_signup'),
+            self::Deposit => __('vendra-affiliate::enums.conversion_type_deposit'),
+            self::Signup => __('vendra-affiliate::enums.conversion_type_signup'),
             self::Checkout => __('vendra-affiliate::enums.conversion_type_checkout'),
         };
     }

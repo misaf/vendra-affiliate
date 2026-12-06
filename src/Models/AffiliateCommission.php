@@ -6,7 +6,9 @@ namespace Misaf\VendraAffiliate\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,13 +20,9 @@ use Misaf\VendraAffiliate\Enums\CommissionStatusEnum;
 use Misaf\VendraAffiliate\Enums\ConversionTypeEnum;
 use Misaf\VendraAffiliate\Traits\BelongsToAffiliate;
 use Misaf\VendraSupport\Contracts\ShouldLogActivity;
-use Misaf\VendraSupport\Traits\BelongsToTenant;
+use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 
 /**
- * A ledger entry crediting an affiliate for a single conversion; the source
- * morph points at the record that produced it (transaction, user, or cart)
- * and is unique per conversion type to keep crediting idempotent.
- *
  * @property int $id
  * @property int $tenant_id
  * @property int $affiliate_id
@@ -55,6 +53,7 @@ final class AffiliateCommission extends Model implements ShouldLogActivity
 {
     use BelongsToAffiliate;
     use BelongsToTenant;
+
     /** @use HasFactory<AffiliateCommissionFactory> */
     use HasFactory;
 
@@ -66,15 +65,15 @@ final class AffiliateCommission extends Model implements ShouldLogActivity
     protected function casts(): array
     {
         return [
-            'id'                    => 'integer',
-            'tenant_id'             => 'integer',
-            'affiliate_id'          => 'integer',
+            'id' => 'integer',
+            'tenant_id' => 'integer',
+            'affiliate_id' => 'integer',
             'affiliate_referral_id' => 'integer',
-            'conversion_type'       => ConversionTypeEnum::class,
-            'source_id'             => 'integer',
-            'amount'                => 'integer',
-            'status'                => CommissionStatusEnum::class,
-            'affiliate_payout_id'   => 'integer',
+            'conversion_type' => ConversionTypeEnum::class,
+            'source_id' => 'integer',
+            'amount' => 'integer',
+            'status' => CommissionStatusEnum::class,
+            'affiliate_payout_id' => 'integer',
         ];
     }
 
@@ -102,9 +101,40 @@ final class AffiliateCommission extends Model implements ShouldLogActivity
         return $this->morphTo();
     }
 
+    /**
+     * Match approved commissions no payout has claimed yet, the SQL form of {@see isPayable()}.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    #[Scope]
+    protected function payable(Builder $query): Builder
+    {
+        return $query
+            ->where('status', CommissionStatusEnum::Approved)
+            ->whereNull('affiliate_payout_id');
+    }
+
+    /**
+     * Match commissions the affiliate has earned, whether paid out yet or not.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    #[Scope]
+    protected function earned(Builder $query): Builder
+    {
+        return $query->whereIn('status', [CommissionStatusEnum::Approved, CommissionStatusEnum::Paid]);
+    }
+
     public function isPayable(): bool
     {
-        return CommissionStatusEnum::Approved === $this->status
-            && null === $this->affiliate_payout_id;
+        return $this->status === CommissionStatusEnum::Approved
+            && $this->affiliate_payout_id === null;
+    }
+
+    public function canBeReversed(): bool
+    {
+        return in_array($this->status, [CommissionStatusEnum::Pending, CommissionStatusEnum::Approved], true);
     }
 }

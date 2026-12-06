@@ -17,7 +17,19 @@ final class ListAffiliates extends ListRecords
 
     public function getBreadcrumb(): string
     {
-        return self::$breadcrumb ?? __('filament-panels::resources/pages/list-records.breadcrumb') . ' ' . __('vendra-affiliate::navigation.affiliate');
+        return self::$breadcrumb ?? __('filament-panels::resources/pages/list-records.breadcrumb').' '.__('vendra-affiliate::navigation.affiliate');
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function getHeaderWidgetsColumns(): array
+    {
+        return [
+            'sm' => 1,
+            'md' => 2,
+            'lg' => 3,
+        ];
     }
 
     protected function getHeaderWidgets(): array

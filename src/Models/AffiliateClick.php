@@ -12,11 +12,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateClickFactory;
 use Misaf\VendraAffiliate\Traits\BelongsToAffiliate;
-use Misaf\VendraSupport\Traits\BelongsToTenant;
+use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 
 /**
- * An immutable click-log entry recorded when a visitor follows a referral link.
- *
  * @property int $id
  * @property int $tenant_id
  * @property int $affiliate_id
@@ -33,6 +31,7 @@ final class AffiliateClick extends Model
 {
     use BelongsToAffiliate;
     use BelongsToTenant;
+
     /** @use HasFactory<AffiliateClickFactory> */
     use HasFactory;
 
@@ -44,13 +43,13 @@ final class AffiliateClick extends Model
     protected function casts(): array
     {
         return [
-            'id'           => 'integer',
-            'tenant_id'    => 'integer',
+            'id' => 'integer',
+            'tenant_id' => 'integer',
             'affiliate_id' => 'integer',
-            'ip_address'   => 'string',
-            'user_agent'   => 'string',
-            'referer'      => 'string',
-            'landing_url'  => 'string',
+            'ip_address' => 'string',
+            'user_agent' => 'string',
+            'referer' => 'string',
+            'landing_url' => 'string',
         ];
     }
 }

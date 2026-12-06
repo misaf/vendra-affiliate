@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Misaf\VendraAffiliate\Providers;
 
 use Composer\InstalledVersions;
-
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Console\AboutCommand;
@@ -18,8 +17,11 @@ use Misaf\VendraAffiliate\Listeners\TransactionCommissionSubscriber;
 use Misaf\VendraAffiliate\Models\Affiliate;
 use Misaf\VendraAffiliate\Models\AffiliateReferral;
 use Misaf\VendraAffiliate\Services\AffiliateCodeService;
+use Misaf\VendraAffiliate\Settings\AffiliateSettings;
 use Misaf\VendraSupport\Filament\Concerns\ResolvesConfiguredPanels;
-use Misaf\VendraSupport\Support\TenantSeeders;
+use Misaf\VendraSupport\Settings\RegistersSettings;
+use Misaf\VendraSupport\Tenancy\TenantSeeders;
+use Misaf\VendraSupport\Tenancy\TenantTableRegistry;
 use Misaf\VendraUser\Models\User;
 use Spatie\LaravelPackageTools\Commands\InstallCommand;
 use Spatie\LaravelPackageTools\Package;
@@ -27,6 +29,7 @@ use Spatie\LaravelPackageTools\PackageServiceProvider;
 
 final class AffiliateServiceProvider extends PackageServiceProvider
 {
+    use RegistersSettings;
     use ResolvesConfiguredPanels;
 
     public function configurePackage(Package $package): void
@@ -37,9 +40,10 @@ final class AffiliateServiceProvider extends PackageServiceProvider
             ->hasTranslations()
             ->hasMigrations([
                 'create_affiliates_table',
+                'enforce_affiliate_status_enums',
             ])
             ->hasRoute('web')
-            ->hasCommands(SeedCommand::class)
+            ->hasConsoleCommand(SeedCommand::class)
             ->hasInstallCommand(function (InstallCommand $command): void {
                 $command->askToStarRepoOnGitHub('misaf/vendra-affiliate');
             });
@@ -48,6 +52,7 @@ final class AffiliateServiceProvider extends PackageServiceProvider
     public function packageRegistered(): void
     {
         $this->app->singleton(AffiliateCodeService::class);
+        $this->registerSettings([AffiliateSettings::class], __DIR__.'/../../database/settings');
 
         Panel::configureUsing(function (Panel $panel): void {
             if (
@@ -63,21 +68,28 @@ final class AffiliateServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        $this->app->make(TenantSeeders::class)->register('vendra-affiliate:seed', priority: 75);
+        $this->app->make(TenantTableRegistry::class)->register(
+            'affiliates',
+            'affiliate_clicks',
+            'affiliate_referrals',
+            'affiliate_payouts',
+            'affiliate_commissions',
+        );
+        $this->app->make(TenantSeeders::class)->register(SeedCommand::class, priority: 75);
 
-        AboutCommand::add('Vendra Affiliate', fn() => ['Version' => InstalledVersions::getPrettyVersion('misaf/vendra-affiliate')]);
+        AboutCommand::add('Vendra Affiliate', fn (): array => ['Version' => InstalledVersions::getPrettyVersion('misaf/vendra-affiliate')]);
 
         Event::subscribe(RegistrationSubscriber::class);
         Event::subscribe(TransactionCommissionSubscriber::class);
 
         User::resolveRelationUsing(
             'affiliate',
-            fn(User $user): HasOne => $user->hasOne(Affiliate::class),
+            fn (User $user): HasOne => $user->hasOne(Affiliate::class),
         );
 
         User::resolveRelationUsing(
             'affiliateReferral',
-            fn(User $user): HasOne => $user->hasOne(AffiliateReferral::class),
+            fn (User $user): HasOne => $user->hasOne(AffiliateReferral::class),
         );
     }
 }

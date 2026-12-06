@@ -12,7 +12,7 @@ use Misaf\VendraAffiliate\Models\AffiliateClick;
 use Misaf\VendraAffiliate\Models\AffiliateCommission;
 use Misaf\VendraAffiliate\Models\AffiliatePayout;
 use Misaf\VendraAffiliate\Models\AffiliateReferral;
-use Misaf\VendraSupport\Traits\BelongsToTenant;
+use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 
 it('applies shared tenant ownership to affiliate models', function (string $model): void {
     expect(class_uses_recursive($model))->toContain(BelongsToTenant::class);
@@ -25,7 +25,7 @@ it('applies shared tenant ownership to affiliate models', function (string $mode
 ]);
 
 it('defines policy permissions for all affiliate resources', function (): void {
-    expect(array_column(AffiliatePolicyEnum::cases(), 'value'))->toHaveCount(11)
+    expect(array_column(AffiliatePolicyEnum::cases(), 'value'))->toHaveCount(10)
         ->and(array_column(AffiliateClickPolicyEnum::cases(), 'value'))->toHaveCount(4)
         ->and(array_column(AffiliateReferralPolicyEnum::cases(), 'value'))->toHaveCount(5)
         ->and(array_column(AffiliateCommissionPolicyEnum::cases(), 'value'))->toHaveCount(8)
@@ -41,7 +41,7 @@ it('uses kebab-case permission names scoped per model', function (): void {
         ...array_column(AffiliatePayoutPolicyEnum::cases(), 'value'),
     ];
 
-    expect($permissions)->toHaveCount(count(array_unique($permissions)))
+    expect($permissions)->toHaveSameSize(array_unique($permissions))
         ->each->toMatch('/^[a-z]+(-[a-z]+)*$/');
 });
 

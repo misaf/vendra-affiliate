@@ -15,12 +15,9 @@ use Misaf\VendraAffiliate\Database\Factories\AffiliatePayoutFactory;
 use Misaf\VendraAffiliate\Enums\PayoutStatusEnum;
 use Misaf\VendraAffiliate\Traits\BelongsToAffiliate;
 use Misaf\VendraSupport\Contracts\ShouldLogActivity;
-use Misaf\VendraSupport\Traits\BelongsToTenant;
+use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 
 /**
- * A settlement grouping the approved commissions that were paid out together;
- * `transaction_id` references the wallet Transaction created for the payout.
- *
  * @property int $id
  * @property int $tenant_id
  * @property int $affiliate_id
@@ -38,6 +35,7 @@ final class AffiliatePayout extends Model implements ShouldLogActivity
 {
     use BelongsToAffiliate;
     use BelongsToTenant;
+
     /** @use HasFactory<AffiliatePayoutFactory> */
     use HasFactory;
 
@@ -47,13 +45,13 @@ final class AffiliatePayout extends Model implements ShouldLogActivity
     protected function casts(): array
     {
         return [
-            'id'             => 'integer',
-            'tenant_id'      => 'integer',
-            'affiliate_id'   => 'integer',
-            'amount'         => 'integer',
-            'status'         => PayoutStatusEnum::class,
+            'id' => 'integer',
+            'tenant_id' => 'integer',
+            'affiliate_id' => 'integer',
+            'amount' => 'integer',
+            'status' => PayoutStatusEnum::class,
             'transaction_id' => 'integer',
-            'processed_at'   => 'datetime',
+            'processed_at' => 'datetime',
         ];
     }
 

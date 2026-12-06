@@ -7,45 +7,71 @@ namespace Misaf\VendraAffiliate\Listeners;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Queue\InteractsWithQueue;
-use Misaf\VendraAffiliate\Actions\CreditCommission;
-use Misaf\VendraAffiliate\Enums\CommissionStatusEnum;
+use Misaf\VendraAffiliate\Actions\CreditCommissionAction;
 use Misaf\VendraAffiliate\Enums\ConversionTypeEnum;
-use Misaf\VendraAffiliate\Models\AffiliateCommission;
+use Misaf\VendraAffiliate\Models\Affiliate;
 use Misaf\VendraAffiliate\Models\AffiliateReferral;
-use Misaf\VendraTransaction\Enums\TransactionStatusEnum;
+use Misaf\VendraSupport\Tenancy\TenantAwareness;
 use Misaf\VendraTransaction\Enums\TransactionTypeEnum;
-use Misaf\VendraTransaction\Models\Transaction;
+use Misaf\VendraTransaction\Events\TransactionApproved;
+use Misaf\VendraTransaction\Models\Wallet;
 
 /**
- * Reconciles deposit transactions of referred users with the commission
- * ledger: an approved deposit credits a commission (idempotently), and a
- * deposit that leaves the approved state reverses its unpaid commission.
+ * Credit a commission for a referred user's approved deposit.
+ *
+ * Approval is final, so a credited commission is never reversed from here.
  */
 final class TransactionCommissionSubscriber implements ShouldQueueAfterCommit
 {
     use InteractsWithQueue;
 
     public function __construct(
-        private readonly CreditCommission $creditCommission,
+        private readonly CreditCommissionAction $creditCommission,
     ) {}
 
-    public function transactionUpdated(Transaction $transaction): void
+    /**
+     * Platform ledger deposits, such as a reseller wallet credit, belong to no
+     * store and earn no store commission; queueing them would also fail, as
+     * the job is tenant-aware and they have no tenant to restore.
+     */
+    public function shouldQueue(TransactionApproved $event): bool
     {
-        if (TransactionTypeEnum::Deposit !== $transaction->transaction_type) {
+        return ! TenantAwareness::enabled() || $event->transaction->hasTenant();
+    }
+
+    public function transactionApproved(TransactionApproved $event): void
+    {
+        $transaction = $event->transaction;
+
+        if ($transaction->transaction_type !== TransactionTypeEnum::Deposit) {
             return;
         }
 
-        if ( ! ConversionTypeEnum::Deposit->isEnabled()) {
+        if (! ConversionTypeEnum::Deposit->isEnabled()) {
             return;
         }
 
-        if (TransactionStatusEnum::Approved === $transaction->status) {
-            $this->creditDeposit($transaction);
+        // Include a wallet soft-deleted since the commit, since its user still earned the referral.
+        $wallet = $transaction->wallet()->withTrashed()->first();
 
+        if (! $wallet instanceof Wallet) {
             return;
         }
 
-        $this->reverseDeposit($transaction);
+        $referral = AffiliateReferral::forUser($wallet->user_id);
+        $affiliate = $referral?->affiliate;
+
+        if (! $affiliate instanceof Affiliate) {
+            return;
+        }
+
+        $this->creditCommission->execute(
+            affiliate: $affiliate,
+            conversionType: ConversionTypeEnum::Deposit,
+            amount: $affiliate->commissionFor(abs($transaction->amount)),
+            source: $transaction,
+            referral: $referral,
+        );
     }
 
     /**
@@ -54,38 +80,7 @@ final class TransactionCommissionSubscriber implements ShouldQueueAfterCommit
     public function subscribe(Dispatcher $events): array
     {
         return [
-            'eloquent.updated: ' . Transaction::class => 'transactionUpdated',
+            TransactionApproved::class => 'transactionApproved',
         ];
-    }
-
-    private function creditDeposit(Transaction $transaction): void
-    {
-        $referral = AffiliateReferral::with('affiliate')
-            ->where('user_id', $transaction->user_id)
-            ->first();
-
-        if ( ! $referral instanceof AffiliateReferral || null === $referral->affiliate) {
-            return;
-        }
-
-        $affiliate = $referral->affiliate;
-
-        $this->creditCommission->execute(
-            affiliate: $affiliate,
-            conversionType: ConversionTypeEnum::Deposit,
-            amount: intdiv(abs($transaction->amount) * $affiliate->commission_percent, 100),
-            source: $transaction,
-            referral: $referral,
-        );
-    }
-
-    private function reverseDeposit(Transaction $transaction): void
-    {
-        AffiliateCommission::where('conversion_type', ConversionTypeEnum::Deposit)
-            ->where('source_type', $transaction->getMorphClass())
-            ->where('source_id', $transaction->getKey())
-            ->whereIn('status', [CommissionStatusEnum::Pending, CommissionStatusEnum::Approved])
-            ->whereNull('affiliate_payout_id')
-            ->update(['status' => CommissionStatusEnum::Reversed]);
     }
 }

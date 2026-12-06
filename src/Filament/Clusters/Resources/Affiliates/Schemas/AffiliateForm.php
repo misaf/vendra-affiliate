@@ -8,87 +8,85 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Schema;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Validation\Rules\Unique;
+use Livewire\Component as Livewire;
 use Misaf\VendraAffiliate\Enums\AffiliateStatusEnum;
-use Misaf\VendraSupport\Support\TagIntegration;
-use Misaf\VendraSupport\Support\TenantAwareness;
+use Misaf\VendraAffiliate\Models\Affiliate;
+use Misaf\VendraAffiliate\Settings\AffiliateSettings;
+use Misaf\VendraSupport\Capabilities\TagIntegration;
+use Misaf\VendraSupport\Tenancy\TenantAwareness;
+use Misaf\VendraTagger\Filament\Forms\Components\ModelTagsInput;
 
 final class AffiliateForm
 {
     public static function configure(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Select::make('user_id')
-                    ->columnSpan(['lg' => 1])
-                    ->label(__('vendra-affiliate::attributes.user'))
-                    ->preload()
-                    ->relationship('user', 'username')
-                    ->required()
-                    ->searchable()
-                    ->unique(
-                        modifyRuleUsing: fn(Unique $rule): Unique => TenantAwareness::constrainUniqueRule($rule)
-                            ->withoutTrashed(),
-                        ignoreRecord: true,
-                    ),
+        $components = [
+            Select::make('user_id')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.user_id'))
+                ->columnSpan(['lg' => 1])
+                ->label(__('vendra-affiliate::attributes.user'))
+                ->live()
+                ->preload()
+                ->relationship('user', 'username')
+                ->required()
+                ->searchable()
+                ->unique(
+                    modifyRuleUsing: fn (Unique $rule): Unique => TenantAwareness::constrainUniqueRule($rule)
+                        ->withoutTrashed(),
+                ),
 
-                TextInput::make('code')
-                    ->columnSpan(['lg' => 1])
-                    ->disabledOn('edit')
-                    ->helperText(__('vendra-affiliate::attributes.code_helper_text'))
-                    ->label(__('vendra-affiliate::attributes.code'))
-                    ->maxLength(16)
-                    ->unique(
-                        modifyRuleUsing: fn(Unique $rule): Unique => TenantAwareness::constrainUniqueRule($rule)
-                            ->withoutTrashed(),
-                        ignoreRecord: true,
-                    ),
+            TextInput::make('code')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.code'))
+                ->columnSpan(['lg' => 1])
+                ->disabledOn('edit')
+                ->helperText(__('vendra-affiliate::attributes.code_helper_text'))
+                ->label(__('vendra-affiliate::attributes.code'))
+                ->live(onBlur: true)
+                ->maxLength(16)
+                ->unique(
+                    modifyRuleUsing: fn (Unique $rule): Unique => TenantAwareness::constrainUniqueRule($rule)
+                        ->withoutTrashed(),
+                ),
 
-                TextInput::make('commission_percent')
-                    ->columnSpan(['lg' => 1])
-                    ->default(fn(): int => Config::integer('vendra-affiliate.defaults.commission_percent', 20))
-                    ->integer()
-                    ->label(__('vendra-affiliate::attributes.commission_percent'))
-                    ->maxValue(100)
-                    ->minValue(0)
-                    ->required()
-                    ->suffix('%'),
+            TextInput::make('commission_percent')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.commission_percent'))
+                ->columnSpan(['lg' => 1])
+                ->default(fn (): int => resolve(AffiliateSettings::class)->commission_percent)
+                ->integer()
+                ->label(__('vendra-affiliate::attributes.commission_percent'))
+                ->live(onBlur: true)
+                ->maxValue(100)
+                ->minValue(0)
+                ->required()
+                ->suffix('%'),
 
-                TextInput::make('signup_bounty')
-                    ->columnSpan(['lg' => 1])
-                    ->helperText(__('vendra-affiliate::attributes.signup_bounty_helper_text'))
-                    ->integer()
-                    ->label(__('vendra-affiliate::attributes.signup_bounty'))
-                    ->minValue(0),
+            TextInput::make('signup_bounty')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.signup_bounty'))
+                ->columnSpan(['lg' => 1])
+                ->helperText(__('vendra-affiliate::attributes.signup_bounty_helper_text'))
+                ->integer()
+                ->label(__('vendra-affiliate::attributes.signup_bounty'))
+                ->live(onBlur: true)
+                ->minValue(0),
 
-                ToggleButtons::make('status')
-                    ->columnSpanFull()
-                    ->default(AffiliateStatusEnum::Active)
-                    ->grouped()
-                    ->label(__('vendra-affiliate::attributes.status'))
-                    ->options(AffiliateStatusEnum::class)
-                    ->required(),
+            ToggleButtons::make('status')
+                ->afterStateUpdated(fn (Livewire $livewire) => $livewire->validateOnly('data.status'))
+                ->columnSpanFull()
+                ->default(AffiliateStatusEnum::Active)
+                ->grouped()
+                ->label(__('vendra-affiliate::attributes.status'))
+                ->live()
+                ->options(AffiliateStatusEnum::class)
+                ->required(),
+        ];
 
-                ...self::tagFields(),
-            ]);
-    }
-
-    /** @return list<Select> */
-    private static function tagFields(): array
-    {
-        if ( ! TagIntegration::isAvailable()) {
-            return [];
+        if (TagIntegration::isAvailable()) {
+            $components[] = ModelTagsInput::make()
+                ->type(Affiliate::TAG_TYPE);
         }
 
-        return [
-            Select::make('tags')
-                ->columnSpanFull()
-                ->label(__('vendra-affiliate::attributes.tags'))
-                ->multiple()
-                ->native(false)
-                ->preload()
-                ->relationship('tags', 'name'),
-        ];
+        return $schema
+            ->components($components);
     }
 }

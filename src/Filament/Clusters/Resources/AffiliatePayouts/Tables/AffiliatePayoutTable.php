@@ -6,14 +6,19 @@ namespace Misaf\VendraAffiliate\Filament\Clusters\Resources\AffiliatePayouts\Tab
 
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\QueryBuilder;
 use Filament\Tables\Filters\QueryBuilder\Constraints\DateConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\NumberConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint\Operators\IsRelatedToOperator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Misaf\VendraAffiliate\Enums\PayoutStatusEnum;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
 
 final class AffiliatePayoutTable
 {
@@ -21,12 +26,11 @@ final class AffiliatePayoutTable
     {
         return $table
             ->columns([
-                TextColumn::make('row')
-                    ->label('#')
-                    ->rowIndex(),
+                RowIndexColumn::make(),
 
                 TextColumn::make('affiliate.code')
                     ->label(__('vendra-affiliate::attributes.affiliate'))
+                    ->icon(Heroicon::CodeBracket)
                     ->searchable()
                     ->sortable(),
 
@@ -50,19 +54,16 @@ final class AffiliatePayoutTable
                 TextColumn::make('processed_at')
                     ->alignCenter()
                     ->badge()
-                    ->dateTime('Y-m-d H:i')
                     ->extraCellAttributes(['dir' => 'ltr'])
                     ->label(__('vendra-affiliate::attributes.processed_at'))
-                    ->sinceTooltip(),
-
-                TextColumn::make('created_at')
-                    ->alignCenter()
-                    ->badge()
-                    ->dateTime('Y-m-d H:i')
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-affiliate::attributes.created_at'))
                     ->sinceTooltip()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->when(
+                        app()->isLocale('fa'),
+                        fn (TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
+                        fn (TextColumn $column) => $column->dateTime('Y-m-d H:i')
+                    ),
+
+                CreatedAtColumn::make(),
             ])
             ->filters(
                 [
@@ -72,6 +73,14 @@ final class AffiliatePayoutTable
 
                     QueryBuilder::make()
                         ->constraints([
+                            RelationshipConstraint::make('affiliate')
+                                ->selectable(
+                                    IsRelatedToOperator::make()
+                                        ->preload()
+                                        ->searchable()
+                                        ->titleAttribute('code'),
+                                ),
+
                             NumberConstraint::make('amount')
                                 ->label(__('vendra-affiliate::attributes.amount')),
 
@@ -81,11 +90,15 @@ final class AffiliatePayoutTable
                 ],
                 layout: FiltersLayout::AboveContentCollapsible,
             )
+            ->description(__('vendra-affiliate::tables.description.affiliate_payouts'))
+            ->emptyStateHeading(__('vendra-affiliate::tables.empty_state.heading.affiliate_payouts'))
+            ->emptyStateDescription(__('vendra-affiliate::tables.empty_state.description.affiliate_payouts'))
+            ->emptyStateIcon(Heroicon::OutlinedBanknotes)
             ->recordActions([
                 ActionGroup::make([
                     ViewAction::make(),
                 ]),
             ])
-            ->defaultSort(column: 'created_at', direction: 'desc');
+            ->defaultSort(column: 'id', direction: 'desc');
     }
 }

@@ -1,12 +1,13 @@
 {
     "name": "misaf/vendra-affiliate",
     "description": "Affiliate and referral management system with commission tracking and user referral capabilities",
+    "license": "MIT",
+    "type": "vendra-module",
     "keywords": [
         "laravel",
         "filamentphp",
         "affiliate"
     ],
-    "license": "MIT",
     "authors": [
         {
             "name": "Ehsan Mahmoodi",
@@ -14,31 +15,25 @@
             "role": "Developer"
         }
     ],
-    "type": "vendra-module",
+    "homepage": "https://github.com/misaf/vendra-affiliate",
+    "support": {
+        "issues": "https://github.com/misaf/vendra-affiliate/issues",
+        "source": "https://github.com/misaf/vendra-affiliate"
+    },
     "require": {
-        "filament/filament": "^5.6.8",
-        "illuminate/support": "^13.0",
-        "misaf/vendra-support": "^1.0",
-        "misaf/vendra-transaction": "^1.0",
-        "misaf/vendra-user": "^1.0",
-        "php": "^8.3",
+        "php": "^8.4",
+        "misaf/vendra-support": "self.version",
+        "misaf/vendra-transaction": "self.version",
+        "misaf/vendra-user": "self.version",
         "spatie/laravel-package-tools": "^1.93.1",
-        "spatie/laravel-queueable-action": "^2.17"
+        "spatie/laravel-queueable-action": "^2.17",
+        "spatie/laravel-settings": "^3.9"
     },
-    "require-dev": {
-        "fakerphp/faker": "^1.24.1",
-        "larastan/larastan": "^3.10.0",
-        "laravel/boost": "^2.4.12",
-        "laravel/pint": "^1.29.3",
-        "misaf/vendra-testing": "^1.0",
-        "mockery/mockery": "^1.6.12",
-        "nunomaduro/collision": "^8.9.4",
-        "orchestra/testbench": "^11.1",
-        "pestphp/pest": "^4.7.5",
-        "pestphp/pest-plugin-arch": "^4.0.2",
-        "pestphp/pest-plugin-laravel": "^4.1",
-        "phpstan/extension-installer": "^1.4.3"
+    "suggest": {
+        "misaf/vendra-tagger": "Install this in the host application to assign typed tags to affiliates."
     },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
     "autoload": {
         "psr-4": {
             "Misaf\\VendraAffiliate\\": "src/",
@@ -47,25 +42,8 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Misaf\\VendraAffiliate\\Database\\Factories\\": "database/factories/",
-            "Misaf\\VendraAffiliate\\Tests\\": "tests/"
+            "Misaf\\VendraAffiliate\\Database\\Factories\\": "database/factories/"
         }
-    },
-    "extra": {
-        "laravel": {
-            "providers": [
-                "Misaf\\VendraAffiliate\\Providers\\AffiliateServiceProvider"
-            ]
-        }
-    },
-    "scripts": {
-        "analyse": "vendor/bin/phpstan analyse",
-        "format": "vendor/bin/pint",
-        "test": "vendor/bin/pest",
-        "test-coverage": "vendor/bin/pest --coverage"
-    },
-    "suggest": {
-        "misaf/vendra-tagger": "Install this in the host application to assign typed tags to affiliates."
     },
     "config": {
         "allow-plugins": {
@@ -77,7 +55,12 @@
         "preferred-install": "dist",
         "sort-packages": true
     },
-    "minimum-stability": "stable",
-    "prefer-stable": true,
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Misaf\\VendraAffiliate\\Providers\\AffiliateServiceProvider"
+            ]
+        }
+    },
     "$schema": "https://getcomposer.org/schema.json"
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Misaf\VendraAffiliate\Actions;
 
-use Misaf\VendraAffiliate\Enums\AffiliateStatusEnum;
 use Misaf\VendraAffiliate\Enums\ConversionTypeEnum;
 use Misaf\VendraAffiliate\Events\ReferralAttributedEvent;
 use Misaf\VendraAffiliate\Models\Affiliate;
@@ -13,42 +12,36 @@ use Misaf\VendraUser\Models\User;
 use Spatie\QueueableAction\QueueableAction;
 
 /**
- * Binds a newly registered user to the affiliate whose code referred them.
- * A user can only ever be attributed once; self-referrals are ignored.
+ * A user is attributed once; self-referrals are ignored.
  */
-final class AttributeReferral
+final class AttributeReferralAction
 {
     use QueueableAction;
 
     public function __construct(
-        private readonly CreditCommission $creditCommission,
+        private readonly CreditCommissionAction $creditCommission,
     ) {}
 
     public function execute(string $code, User $user, ?int $clickId = null): ?AffiliateReferral
     {
-        $affiliate = Affiliate::where('code', $code)
-            ->where('status', AffiliateStatusEnum::Active)
-            ->first();
+        $affiliate = Affiliate::query()->active()->where('code', $code)->first();
 
-        if ( ! $affiliate instanceof Affiliate || $affiliate->user_id === $user->id) {
+        if (! $affiliate instanceof Affiliate || $affiliate->user_id === $user->id) {
             return null;
         }
 
         /** @var AffiliateReferral $referral */
-        $referral = AffiliateReferral::firstOrCreate(
-            ['user_id' => $user->id],
-            [
-                'affiliate_id'       => $affiliate->id,
-                'affiliate_click_id' => $clickId,
-                'attributed_at'      => now(),
-            ],
-        );
+        $referral = AffiliateReferral::query()->firstOrCreate(['user_id' => $user->id], [
+            'affiliate_id' => $affiliate->id,
+            'affiliate_click_id' => $clickId,
+            'attributed_at' => now(),
+        ]);
 
-        if ( ! $referral->wasRecentlyCreated) {
+        if (! $referral->wasRecentlyCreated) {
             return null;
         }
 
-        ReferralAttributedEvent::dispatch($affiliate->id, $user->id);
+        event(new ReferralAttributedEvent($affiliate->id, $user->id));
 
         if (ConversionTypeEnum::Signup->isEnabled()) {
             $this->creditCommission->execute(

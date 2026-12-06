@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Misaf\VendraAffiliate\Database\Seeders;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateClickFactory;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateCommissionFactory;
@@ -11,17 +12,14 @@ use Misaf\VendraAffiliate\Database\Factories\AffiliateFactory;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateReferralFactory;
 use Misaf\VendraAffiliate\Enums\AffiliateStatusEnum;
 use Misaf\VendraAffiliate\Models\Affiliate;
-use Misaf\VendraSupport\Concerns\RequiresCurrentTenant;
-use Misaf\VendraSupport\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
+use Misaf\VendraSupport\Tenancy\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
 
 final class DemoContentSeeder extends BaseDemoContentSeeder
 {
-    use RequiresCurrentTenant;
+    protected const array FACTORIES = [AffiliateClickFactory::class, AffiliateCommissionFactory::class, AffiliateFactory::class, AffiliateReferralFactory::class];
 
     protected function seedFactories(): void
     {
-        $this->currentTenantOrNull();
-
         AffiliateFactory::new()
             ->active()
             ->count(3)
@@ -36,7 +34,7 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
                     ->forAffiliate($affiliate)
                     ->count(2)
                     ->create()
-                    ->each(fn($referral): mixed => AffiliateCommissionFactory::new()
+                    ->each(fn ($referral): mixed => AffiliateCommissionFactory::new()
                         ->forAffiliate($affiliate)
                         ->approved()
                         ->state(['affiliate_referral_id' => $referral->id])
@@ -49,8 +47,6 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      */
     protected function seedFixtures(array $records): void
     {
-        $this->currentTenantOrNull();
-
         foreach ($records as $record) {
             $this->seedFixtureRecord($record);
         }
@@ -74,19 +70,15 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      */
     private function handleSeedFixtureRecord(array $record): void
     {
-        Affiliate::firstOrCreate(
-            ['code' => $record['code']],
-            [
-                'user_id'            => $record['user_id'],
-                'commission_percent' => $record['commission_percent'],
-                'status'             => AffiliateStatusEnum::from($record['status']),
-            ],
-        );
+        Affiliate::query()->firstOrCreate(['code' => Arr::get($record, 'code')], [
+            'user_id' => Arr::get($record, 'user_id'),
+            'commission_percent' => Arr::get($record, 'commission_percent'),
+            'status' => AffiliateStatusEnum::from(Arr::get($record, 'status')),
+        ]);
     }
 
     /**
-     * @param array<string, mixed> $record
-     *
+     * @param  array<string, mixed>  $record
      * @return array{
      *     user_id: int,
      *     code: string,
@@ -98,10 +90,10 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
     {
         /** @var array{user_id: int, code: string, commission_percent: int, status: string} */
         return Validator::validate($record, [
-            'user_id'            => ['required', 'integer'],
-            'code'               => ['required', 'string', 'max:16'],
+            'user_id' => ['required', 'integer'],
+            'code' => ['required', 'string', 'max:16'],
             'commission_percent' => ['required', 'integer', 'between:0,100'],
-            'status'             => ['required', 'string', 'in:active,suspended'],
+            'status' => ['required', 'string', 'in:active,suspended'],
         ]);
     }
 }

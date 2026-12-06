@@ -8,6 +8,7 @@ use Filament\Support\Colors\Color;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasIcon;
 use Filament\Support\Contracts\HasLabel;
+use Filament\Support\Icons\Heroicon;
 
 enum AffiliateStatusEnum: string implements HasColor, HasIcon, HasLabel
 {
@@ -28,23 +29,23 @@ enum AffiliateStatusEnum: string implements HasColor, HasIcon, HasLabel
     public function getColor(): array
     {
         return match ($this) {
-            self::Active    => Color::Green,
+            self::Active => Color::Green,
             self::Suspended => Color::Red,
         };
     }
 
-    public function getIcon(): string
+    public function getIcon(): Heroicon
     {
         return match ($this) {
-            self::Active    => 'heroicon-o-check-circle',
-            self::Suspended => 'heroicon-o-no-symbol',
+            self::Active => Heroicon::OutlinedCheckCircle,
+            self::Suspended => Heroicon::OutlinedNoSymbol,
         };
     }
 
     public function getLabel(): string
     {
         return match ($this) {
-            self::Active    => __('vendra-affiliate::enums.affiliate_status_active'),
+            self::Active => __('vendra-affiliate::enums.affiliate_status_active'),
             self::Suspended => __('vendra-affiliate::enums.affiliate_status_suspended'),
         };
     }

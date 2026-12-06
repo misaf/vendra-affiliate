@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Misaf\VendraAffiliate\Filament\Clusters\Resources\Affiliates\RelationManagers;
 
+use BackedEnum;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
 
 final class ClicksRelationManager extends RelationManager
 {
     protected static string $relationship = 'clicks';
+
+    protected static string|BackedEnum|null $icon = Heroicon::OutlinedCursorArrowRays;
 
     protected static bool $isLazy = false;
 
@@ -34,9 +40,7 @@ final class ClicksRelationManager extends RelationManager
     {
         return $table
             ->columns([
-                TextColumn::make('row')
-                    ->label('#')
-                    ->rowIndex(),
+                RowIndexColumn::make(),
 
                 TextColumn::make('ip_address')
                     ->extraCellAttributes(['dir' => 'ltr'])
@@ -53,13 +57,9 @@ final class ClicksRelationManager extends RelationManager
                     ->limit(40)
                     ->toggleable(isToggledHiddenByDefault: true),
 
-                TextColumn::make('created_at')
+                CreatedAtColumn::make()
                     ->alignCenter()
-                    ->badge()
-                    ->dateTime('Y-m-d H:i')
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-affiliate::attributes.created_at'))
-                    ->sinceTooltip(),
+                    ->badge(),
             ])
             ->defaultSort(column: 'created_at', direction: 'desc');
     }

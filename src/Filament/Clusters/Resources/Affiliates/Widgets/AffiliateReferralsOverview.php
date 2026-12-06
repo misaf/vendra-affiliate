@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Misaf\VendraAffiliate\Filament\Clusters\Resources\Affiliates\Widgets;
 
 use Filament\Support\Enums\IconPosition;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Flowframe\Trend\Trend;
 use Flowframe\Trend\TrendValue;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Number;
 use Misaf\VendraAffiliate\Models\AffiliateReferral;
 
@@ -20,6 +21,8 @@ final class AffiliateReferralsOverview extends StatsOverviewWidget
 
     protected int|string|array $columnSpan = ['sm' => 1];
 
+    protected ?string $pollingInterval = null;
+
     protected function getColumns(): int
     {
         return 1;
@@ -28,23 +31,22 @@ final class AffiliateReferralsOverview extends StatsOverviewWidget
     protected function getStats(): array
     {
         $trend = Trend::model(AffiliateReferral::class)
-            ->between(Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek())
+            ->between(Date::now()->startOfWeek(), Date::now()->endOfWeek())
             ->perDay()
             ->count();
 
         return [
-            Stat::make('affiliate_referral_stats', Number::format(AffiliateReferral::count()))
+            Stat::make('affiliate_referral_stats', Number::format(AffiliateReferral::query()->count()))
                 ->chart($this->chartValues($trend))
                 ->color('success')
                 ->description(__('vendra-affiliate::widgets.affiliate_referral_stats_description'))
-                ->descriptionIcon('heroicon-m-user-plus', IconPosition::Before)
+                ->descriptionIcon(Heroicon::UserPlus, IconPosition::Before)
                 ->label(__('vendra-affiliate::widgets.affiliate_referral_stats')),
         ];
     }
 
     /**
-     * @param Collection<(int|string), mixed> $values
-     *
+     * @param  Collection<(int|string), mixed>  $values
      * @return list<float>
      */
     private function chartValues(Collection $values): array

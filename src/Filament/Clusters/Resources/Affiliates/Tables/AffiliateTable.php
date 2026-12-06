@@ -4,91 +4,98 @@ declare(strict_types=1);
 
 namespace Misaf\VendraAffiliate\Filament\Clusters\Resources\Affiliates\Tables;
 
-use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
-use Filament\Notifications\Notification;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\SpatieTagsColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\QueryBuilder;
 use Filament\Tables\Filters\QueryBuilder\Constraints\DateConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\NumberConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint\Operators\IsRelatedToOperator;
 use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Config;
-use Misaf\VendraAffiliate\Actions\ProcessAffiliatePayout;
-use Misaf\VendraAffiliate\Enums\AffiliatePayoutPolicyEnum;
+use Illuminate\Database\Eloquent\Builder;
 use Misaf\VendraAffiliate\Enums\AffiliateStatusEnum;
+use Misaf\VendraAffiliate\Filament\Clusters\Resources\Affiliates\Actions\ProcessPayoutTableAction;
 use Misaf\VendraAffiliate\Models\Affiliate;
-use Misaf\VendraSupport\Support\TagIntegration;
+use Misaf\VendraAffiliate\Models\AffiliateCommission;
+use Misaf\VendraSupport\Capabilities\TagIntegration;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\UpdatedAtColumn;
+use Misaf\VendraTagger\Filament\Tables\Columns\ModelTagsColumn;
 
 final class AffiliateTable
 {
     public static function configure(Table $table): Table
     {
+        /**
+         * @var array<int, TextColumn|SpatieTagsColumn> $columns
+         */
+        $columns = [
+            RowIndexColumn::make(),
+
+            TextColumn::make('user.username')
+                ->label(__('vendra-affiliate::attributes.user'))
+                ->icon(Heroicon::User)
+                ->searchable()
+                ->sortable(),
+
+            TextColumn::make('code')
+                ->copyable()
+                ->copyMessage(__('vendra-affiliate::messages.link_copied'))
+                ->copyMessageDuration(1500)
+                ->copyableState(fn (Affiliate $record): string => $record->referralUrl())
+                ->label(__('vendra-affiliate::attributes.code'))
+                ->icon(Heroicon::CodeBracket)
+                ->searchable()
+                ->tooltip(fn (Affiliate $record): string => $record->referralUrl()),
+
+            TextColumn::make('commission_percent')
+                ->alignCenter()
+                ->label(__('vendra-affiliate::attributes.commission_percent'))
+                ->sortable()
+                ->suffix('%'),
+
+            TextColumn::make('pending_balance')
+                ->alignCenter()
+                ->extraCellAttributes(['dir' => 'ltr'])
+                ->label(__('vendra-affiliate::attributes.pending_balance'))
+                ->numeric(locale: 'en', maxDecimalPlaces: 0)
+                ->state(fn (Affiliate $record): int => $record->pendingBalance()),
+
+            TextColumn::make('status')
+                ->alignCenter()
+                ->badge()
+                ->label(__('vendra-affiliate::attributes.status')),
+
+            CreatedAtColumn::make(),
+
+            UpdatedAtColumn::make(),
+        ];
+
+        if (TagIntegration::isAvailable()) {
+            $columns[] = ModelTagsColumn::make()
+                ->type(Affiliate::TAG_TYPE);
+        }
+
         return $table
-            ->columns([
-                TextColumn::make('row')
-                    ->label('#')
-                    ->rowIndex(),
-
-                TextColumn::make('user.username')
-                    ->label(__('vendra-affiliate::attributes.user'))
-                    ->searchable()
-                    ->sortable(),
-
-                TextColumn::make('code')
-                    ->copyable()
-                    ->copyMessage(__('vendra-affiliate::messages.link_copied'))
-                    ->copyMessageDuration(1500)
-                    ->copyableState(fn(Affiliate $record): string => $record->referralUrl())
-                    ->label(__('vendra-affiliate::attributes.code'))
-                    ->searchable()
-                    ->tooltip(fn(Affiliate $record): string => $record->referralUrl()),
-
-                ...self::tagColumns(),
-
-                TextColumn::make('commission_percent')
-                    ->alignCenter()
-                    ->label(__('vendra-affiliate::attributes.commission_percent'))
-                    ->sortable()
-                    ->suffix('%'),
-
-                TextColumn::make('pending_balance')
-                    ->alignCenter()
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-affiliate::attributes.pending_balance'))
-                    ->numeric(locale: 'en', maxDecimalPlaces: 0)
-                    ->state(fn(Affiliate $record): int => $record->pendingBalance()),
-
-                TextColumn::make('status')
-                    ->alignCenter()
-                    ->badge()
-                    ->label(__('vendra-affiliate::attributes.status')),
-
-                TextColumn::make('created_at')
-                    ->alignCenter()
-                    ->badge()
-                    ->dateTime('Y-m-d H:i')
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-affiliate::attributes.created_at'))
-                    ->sinceTooltip()
-                    ->toggleable(isToggledHiddenByDefault: true),
-
-                TextColumn::make('updated_at')
-                    ->alignCenter()
-                    ->badge()
-                    ->dateTime('Y-m-d H:i')
-                    ->extraCellAttributes(['dir' => 'ltr'])
-                    ->label(__('vendra-affiliate::attributes.updated_at'))
-                    ->sinceTooltip()
-                    ->toggleable(isToggledHiddenByDefault: true),
-            ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withSum([
+                'commissions as pending_balance' => self::payableCommissions(...),
+            ], 'amount'))
+            ->columns($columns)
+            ->description(__('vendra-affiliate::tables.description.affiliates'))
+            ->emptyStateHeading(__('vendra-affiliate::tables.empty_state.heading.affiliates'))
+            ->emptyStateDescription(__('vendra-affiliate::tables.empty_state.description.affiliates'))
+            ->emptyStateIcon(Heroicon::OutlinedLink)
             ->filters(
                 [
                     SelectFilter::make('status')
@@ -97,6 +104,14 @@ final class AffiliateTable
 
                     QueryBuilder::make()
                         ->constraints([
+                            RelationshipConstraint::make('user')
+                                ->selectable(
+                                    IsRelatedToOperator::make()
+                                        ->preload()
+                                        ->searchable()
+                                        ->titleAttribute('email'),
+                                ),
+
                             TextConstraint::make('code')
                                 ->label(__('vendra-affiliate::attributes.code')),
 
@@ -111,7 +126,7 @@ final class AffiliateTable
             )
             ->recordActions([
                 ActionGroup::make([
-                    self::processPayoutAction(),
+                    ProcessPayoutTableAction::make(),
 
                     ViewAction::make(),
 
@@ -125,43 +140,15 @@ final class AffiliateTable
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort(column: 'created_at', direction: 'desc');
+            ->defaultSort(column: 'id', direction: 'desc');
     }
 
-    public static function processPayoutAction(): Action
+    /**
+     * @param  Builder<AffiliateCommission>  $query
+     * @return Builder<AffiliateCommission>
+     */
+    private static function payableCommissions(Builder $query): Builder
     {
-        return Action::make('processPayout')
-            ->authorize(fn(): bool => (bool) auth()->user()?->can(AffiliatePayoutPolicyEnum::PROCESS->value))
-            ->color('success')
-            ->disabled(fn(Affiliate $record): bool => $record->pendingBalance() < Config::integer('vendra-affiliate.payout.minimum', 0))
-            ->icon('heroicon-o-banknotes')
-            ->label(__('vendra-affiliate::messages.process_payout'))
-            ->requiresConfirmation()
-            ->modalDescription(fn(Affiliate $record): string => __('vendra-affiliate::messages.process_payout_description', [
-                'amount' => $record->pendingBalance(),
-            ]))
-            ->action(function (Affiliate $record): void {
-                app(ProcessAffiliatePayout::class)->onQueue()->execute($record);
-
-                Notification::make()
-                    ->success()
-                    ->title(__('vendra-affiliate::messages.process_payout_queued'))
-                    ->send();
-            });
-    }
-
-    /** @return list<TextColumn> */
-    private static function tagColumns(): array
-    {
-        if ( ! TagIntegration::isAvailable()) {
-            return [];
-        }
-
-        return [
-            TextColumn::make('tags.name')
-                ->badge()
-                ->label(__('vendra-affiliate::attributes.tags'))
-                ->toggleable(),
-        ];
+        return $query->payable();
     }
 }

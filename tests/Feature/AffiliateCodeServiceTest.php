@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 use Misaf\VendraAffiliate\Database\Factories\AffiliateFactory;
 use Misaf\VendraAffiliate\Services\AffiliateCodeService;
-use Misaf\VendraTenant\Models\Tenant;
 
 beforeEach(function (): void {
-    Tenant::factory()->enabled()->create()->makeCurrent();
+    makeCurrentTestTenant();
 });
 
 it('generates codes from the unambiguous alphabet', function (): void {
-    $code = app(AffiliateCodeService::class)->generate();
+    $code = resolve(AffiliateCodeService::class)->generate();
 
     expect($code)->toHaveLength(8)
         ->toMatch('/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/');

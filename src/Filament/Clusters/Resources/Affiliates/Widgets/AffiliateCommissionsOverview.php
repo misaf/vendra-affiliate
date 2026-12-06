@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Misaf\VendraAffiliate\Filament\Clusters\Resources\Affiliates\Widgets;
 
 use Filament\Support\Enums\IconPosition;
+use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Flowframe\Trend\Trend;
 use Flowframe\Trend\TrendValue;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Number;
-use Misaf\VendraAffiliate\Enums\CommissionStatusEnum;
 use Misaf\VendraAffiliate\Models\AffiliateCommission;
 
 final class AffiliateCommissionsOverview extends StatsOverviewWidget
@@ -21,6 +21,8 @@ final class AffiliateCommissionsOverview extends StatsOverviewWidget
 
     protected int|string|array $columnSpan = ['sm' => 1];
 
+    protected ?string $pollingInterval = null;
+
     protected function getColumns(): int
     {
         return 1;
@@ -28,18 +30,12 @@ final class AffiliateCommissionsOverview extends StatsOverviewWidget
 
     protected function getStats(): array
     {
-        $earnedTotal = (int) AffiliateCommission::whereIn('status', [
-            CommissionStatusEnum::Approved,
-            CommissionStatusEnum::Paid,
-        ])->sum('amount');
+        $earnedTotal = (int) AffiliateCommission::query()->earned()->sum('amount');
 
         $trend = Trend::query(
-            AffiliateCommission::whereIn('status', [
-                CommissionStatusEnum::Approved,
-                CommissionStatusEnum::Paid,
-            ]),
+            AffiliateCommission::query()->earned(),
         )
-            ->between(Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek())
+            ->between(Date::now()->startOfWeek(), Date::now()->endOfWeek())
             ->perDay()
             ->sum('amount');
 
@@ -48,14 +44,13 @@ final class AffiliateCommissionsOverview extends StatsOverviewWidget
                 ->chart($this->chartValues($trend))
                 ->color('warning')
                 ->description(__('vendra-affiliate::widgets.affiliate_commission_stats_description'))
-                ->descriptionIcon('heroicon-m-banknotes', IconPosition::Before)
+                ->descriptionIcon(Heroicon::Banknotes, IconPosition::Before)
                 ->label(__('vendra-affiliate::widgets.affiliate_commission_stats')),
         ];
     }
 
     /**
-     * @param Collection<(int|string), mixed> $values
-     *
+     * @param  Collection<(int|string), mixed>  $values
      * @return list<float>
      */
     private function chartValues(Collection $values): array

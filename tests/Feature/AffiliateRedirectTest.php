@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use Misaf\VendraAffiliate\Database\Factories\AffiliateFactory;
 use Misaf\VendraAffiliate\Models\AffiliateClick;
-use Misaf\VendraTenant\Models\Tenant;
+use Misaf\VendraAffiliate\Settings\AffiliateSettings;
 
 beforeEach(function (): void {
-    Tenant::factory()->enabled()->create()->makeCurrent();
+    makeCurrentTestTenant();
 });
 
 it('records a click, drops the attribution cookie, and redirects', function (): void {
@@ -15,11 +15,11 @@ it('records a click, drops the attribution cookie, and redirects', function (): 
 
     $response = $this->get(route('affiliate.redirect', ['code' => $affiliate->code]));
 
-    $click = AffiliateClick::sole();
+    $click = AffiliateClick::query()->sole();
 
-    $response->assertRedirect(config('vendra-affiliate.attribution.redirect_url'))
+    $response->assertRedirect(resolve(AffiliateSettings::class)->redirect_url)
         ->assertCookie(
-            (string) config('vendra-affiliate.attribution.cookie_name'),
+            config()->string('vendra-affiliate.attribution.cookie_name'),
             sprintf('%s|%d', $affiliate->code, $click->id),
         );
 
@@ -30,10 +30,10 @@ it('records a click, drops the attribution cookie, and redirects', function (): 
 it('redirects silently without recording anything for unknown codes', function (): void {
     $response = $this->get(route('affiliate.redirect', ['code' => 'UNKNOWN1']));
 
-    $response->assertRedirect(config('vendra-affiliate.attribution.redirect_url'))
-        ->assertCookieMissing((string) config('vendra-affiliate.attribution.cookie_name'));
+    $response->assertRedirect(resolve(AffiliateSettings::class)->redirect_url)
+        ->assertCookieMissing(config()->string('vendra-affiliate.attribution.cookie_name'));
 
-    expect(AffiliateClick::count())->toBe(0);
+    expect(AffiliateClick::query()->count())->toBe(0);
 });
 
 it('does not track clicks for suspended affiliates', function (): void {
@@ -41,5 +41,5 @@ it('does not track clicks for suspended affiliates', function (): void {
 
     $this->get(route('affiliate.redirect', ['code' => $affiliate->code]));
 
-    expect(AffiliateClick::count())->toBe(0);
+    expect(AffiliateClick::query()->count())->toBe(0);
 });

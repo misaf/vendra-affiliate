@@ -3,14 +3,19 @@
 declare(strict_types=1);
 
 use Filament\Panel;
+use Filament\Support\Enums\IconPosition;
+use Filament\Support\Icons\Heroicon;
+use Filament\Widgets\StatsOverviewWidget\Stat;
 use Misaf\VendraAffiliate\AffiliatePlugin;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateClickFactory;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateCommissionFactory;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateFactory;
+use Misaf\VendraAffiliate\Database\Factories\AffiliatePayoutFactory;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateReferralFactory;
+use Misaf\VendraAffiliate\Filament\Clusters\Resources\AffiliateCommissions\Widgets\AffiliateCommissionOverviewWidget;
+use Misaf\VendraAffiliate\Filament\Clusters\Resources\AffiliatePayouts\Widgets\AffiliatePayoutOverviewWidget;
 use Misaf\VendraAffiliate\Filament\Widgets\AffiliateOverviewWidget;
 use Misaf\VendraAffiliate\Filament\Widgets\UserAffiliateOverviewWidget;
-use Misaf\VendraTenant\Database\Factories\TenantFactory;
 use Misaf\VendraUser\Database\Factories\UserFactory;
 
 use function Pest\Laravel\actingAs;
@@ -23,17 +28,17 @@ it('registers admin management separately from the personal user widget', functi
     AffiliatePlugin::make()->register($adminPanel);
     AffiliatePlugin::make()->register($userPanel);
 
-    expect($adminPanel->getWidgets())->toContain(AffiliateOverviewWidget::class);
-    expect(in_array(UserAffiliateOverviewWidget::class, $adminPanel->getWidgets(), true))->toBeFalse();
-    expect($adminPanel->getClusters())->not->toBeEmpty();
-    expect($userPanel->getWidgets())->toContain(UserAffiliateOverviewWidget::class);
-    expect(in_array(AffiliateOverviewWidget::class, $userPanel->getWidgets(), true))->toBeFalse();
-    expect($userPanel->getClusters())->toBeEmpty();
+    expect($adminPanel->getWidgets())->toContain(AffiliateOverviewWidget::class)
+        ->and(UserAffiliateOverviewWidget::class)->not->toBeIn($adminPanel->getWidgets())
+        ->and($adminPanel->getClusters())->not->toBeEmpty()
+        ->and($userPanel->getWidgets())->toContain(UserAffiliateOverviewWidget::class)
+        ->and(AffiliateOverviewWidget::class)->not->toBeIn($userPanel->getWidgets())
+        ->and($userPanel->getClusters())->toBeEmpty();
 });
 
 it('shows tenant-scoped affiliate metrics and earned commissions', function (): void {
-    $tenant = TenantFactory::new()->enabled()->createOne();
-    $tenant->makeCurrent();
+    $tenant = createTestTenant();
+    switchToTestTenant($tenant);
 
     $affiliate = AffiliateFactory::new()->createOne();
 
@@ -70,8 +75,8 @@ it('shows tenant-scoped affiliate metrics and earned commissions', function (): 
         ->state(['amount' => 16_000])
         ->createOne();
 
-    $otherTenant = TenantFactory::new()->enabled()->createOne();
-    $otherTenant->makeCurrent();
+    $otherTenant = createTestTenant();
+    switchToTestTenant($otherTenant);
 
     $otherAffiliate = AffiliateFactory::new()->createOne();
 
@@ -91,7 +96,7 @@ it('shows tenant-scoped affiliate metrics and earned commissions', function (): 
         ->state(['amount' => 32_000])
         ->createOne();
 
-    $tenant->makeCurrent();
+    switchToTestTenant($tenant);
 
     livewire(AffiliateOverviewWidget::class)
         ->assertSeeInOrder([
@@ -102,10 +107,77 @@ it('shows tenant-scoped affiliate metrics and earned commissions', function (): 
             __('vendra-affiliate::widgets.affiliate_commission_stats'),
             '4,000',
         ]);
+
+    /** @var array<int, Stat> $stats */
+    $stats = new ReflectionMethod(AffiliateOverviewWidget::class, 'getStats')
+        ->invoke(resolve(AffiliateOverviewWidget::class));
+
+    expect(array_map(
+        static fn (Stat $stat): mixed => $stat->getIcon(),
+        $stats,
+    ))->each->toBe(Heroicon::OutlinedLink);
+});
+
+it('shows tenant-scoped commission and payout resource metrics', function (): void {
+    $tenant = createTestTenant();
+    switchToTestTenant($tenant);
+
+    $affiliate = AffiliateFactory::new()->createOne();
+
+    AffiliateCommissionFactory::new()->forAffiliate($affiliate)->pending()->createOne();
+    AffiliateCommissionFactory::new()->forAffiliate($affiliate)->approved()->createOne();
+    AffiliateCommissionFactory::new()->forAffiliate($affiliate)->paid()->createOne();
+    AffiliateCommissionFactory::new()->forAffiliate($affiliate)->reversed()->createOne();
+
+    AffiliatePayoutFactory::new()->forAffiliate($affiliate)->count(2)->create();
+    AffiliatePayoutFactory::new()->forAffiliate($affiliate)->completed()->createOne();
+    AffiliatePayoutFactory::new()->forAffiliate($affiliate)->failed()->createOne();
+
+    $otherTenant = createTestTenant();
+    switchToTestTenant($otherTenant);
+
+    $otherAffiliate = AffiliateFactory::new()->createOne();
+
+    AffiliateCommissionFactory::new()->forAffiliate($otherAffiliate)->approved()->createOne();
+    AffiliatePayoutFactory::new()->forAffiliate($otherAffiliate)->completed()->createOne();
+
+    switchToTestTenant($tenant);
+
+    /** @var array<int, Stat> $commissionStats */
+    $commissionStats = new ReflectionMethod(AffiliateCommissionOverviewWidget::class, 'getStats')
+        ->invoke(resolve(AffiliateCommissionOverviewWidget::class));
+
+    /** @var array<int, Stat> $payoutStats */
+    $payoutStats = new ReflectionMethod(AffiliatePayoutOverviewWidget::class, 'getStats')
+        ->invoke(resolve(AffiliatePayoutOverviewWidget::class));
+
+    expect(array_map(
+        static fn (Stat $stat): mixed => $stat->getValue(),
+        $commissionStats,
+    ))->toBe(['4', '1', '1'])
+        ->and(array_map(
+            static fn (Stat $stat): mixed => $stat->getValue(),
+            $payoutStats,
+        ))->toBe(['2', '1', '1']);
+
+    foreach ([$commissionStats, $payoutStats] as $stats) {
+        expect(array_map(
+            static fn (Stat $stat): mixed => $stat->getIcon(),
+            $stats,
+        ))->each->toBe(Heroicon::OutlinedLink)
+            ->and(array_map(
+                static fn (Stat $stat): IconPosition|string => $stat->getDescriptionIconPosition(),
+                $stats,
+            ))->each->toBe(IconPosition::Before)
+            ->and(array_map(
+                static fn (Stat $stat): int => count($stat->getChart() ?? []),
+                $stats,
+            ))->each->toBeGreaterThan(0);
+    }
 });
 
 it('shows only the signed-in users affiliate metrics', function (): void {
-    TenantFactory::new()->enabled()->createOne()->makeCurrent();
+    makeCurrentTestTenant();
 
     $user = UserFactory::new()->createOne();
     $affiliate = AffiliateFactory::new()->forUser($user)->createOne();
@@ -171,7 +243,7 @@ it('shows only the signed-in users affiliate metrics', function (): void {
 });
 
 it('hides the personal affiliate widget from users without an affiliate', function (): void {
-    TenantFactory::new()->enabled()->createOne()->makeCurrent();
+    makeCurrentTestTenant();
 
     actingAs(UserFactory::new()->createOne());
 

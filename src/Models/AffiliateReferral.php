@@ -14,13 +14,10 @@ use Illuminate\Support\Carbon;
 use Misaf\VendraAffiliate\Database\Factories\AffiliateReferralFactory;
 use Misaf\VendraAffiliate\Traits\BelongsToAffiliate;
 use Misaf\VendraSupport\Contracts\ShouldLogActivity;
-use Misaf\VendraSupport\Traits\BelongsToTenant;
+use Misaf\VendraSupport\Tenancy\BelongsToTenant;
 use Misaf\VendraUser\Traits\BelongsToUser;
 
 /**
- * The attribution record linking a referred user to the affiliate who
- * recruited them; each user can be attributed to at most one affiliate.
- *
  * @property int $id
  * @property int $tenant_id
  * @property int $affiliate_id
@@ -38,6 +35,7 @@ final class AffiliateReferral extends Model implements ShouldLogActivity
     use BelongsToAffiliate;
     use BelongsToTenant;
     use BelongsToUser;
+
     /** @use HasFactory<AffiliateReferralFactory> */
     use HasFactory;
 
@@ -47,13 +45,24 @@ final class AffiliateReferral extends Model implements ShouldLogActivity
     protected function casts(): array
     {
         return [
-            'id'                 => 'integer',
-            'tenant_id'          => 'integer',
-            'affiliate_id'       => 'integer',
-            'user_id'            => 'integer',
+            'id' => 'integer',
+            'tenant_id' => 'integer',
+            'affiliate_id' => 'integer',
+            'user_id' => 'integer',
             'affiliate_click_id' => 'integer',
-            'attributed_at'      => 'datetime',
+            'attributed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Find the referral that attributes a user, with its affiliate loaded.
+     */
+    public static function forUser(int $userId): ?self
+    {
+        return self::query()
+            ->with('affiliate')
+            ->where('user_id', $userId)
+            ->first();
     }
 
     /**
